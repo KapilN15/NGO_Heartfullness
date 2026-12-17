@@ -1,3 +1,4 @@
+
 from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager
@@ -8,7 +9,6 @@ import os
 load_dotenv()
 
 db = SQLAlchemy()
-
 login_manager = LoginManager()
 
 
@@ -22,7 +22,10 @@ def _migrate_member_columns():
     if 'members' not in inspector.get_table_names():
         return
 
-    existing = {col['name'] for col in inspector.get_columns('members')}
+    existing = {
+        col['name']
+        for col in inspector.get_columns('members')
+    }
 
     new_cols = {
         'updated_by': 'INTEGER',
@@ -32,13 +35,9 @@ def _migrate_member_columns():
     }
 
     with db.engine.begin() as conn:
-
         for col, col_type in new_cols.items():
-
             if col not in existing:
-
                 try:
-
                     conn.execute(
                         text(
                             f'''
@@ -47,9 +46,7 @@ def _migrate_member_columns():
                             '''
                         )
                     )
-
                 except Exception as e:
-
                     print(f'Member migration error: {e}')
 
 
@@ -63,7 +60,10 @@ def _migrate_user_columns():
     if 'users' not in inspector.get_table_names():
         return
 
-    existing = {col['name'] for col in inspector.get_columns('users')}
+    existing = {
+        col['name']
+        for col in inspector.get_columns('users')
+    }
 
     new_cols = {
         'failed_login_attempts': 'INTEGER DEFAULT 0',
@@ -71,13 +71,9 @@ def _migrate_user_columns():
     }
 
     with db.engine.begin() as conn:
-
         for col, col_type in new_cols.items():
-
             if col not in existing:
-
                 try:
-
                     conn.execute(
                         text(
                             f'''
@@ -86,22 +82,17 @@ def _migrate_user_columns():
                             '''
                         )
                     )
-
                 except Exception as e:
-
                     print(f'User migration error: {e}')
 
 
 def get_database_uri():
-
-    # Render PostgreSQL
 
     database_url = os.environ.get('DATABASE_URL')
 
     if database_url:
 
         if database_url.startswith('postgres://'):
-
             database_url = database_url.replace(
                 'postgres://',
                 'postgresql://',
@@ -110,16 +101,11 @@ def get_database_uri():
 
         return database_url
 
-    # Local PostgreSQL
-
+    # Local PostgreSQL configuration
     user = os.environ.get('DB_USER', 'postgres')
-
     password = os.environ.get('DB_PASSWORD', '')
-
     host = os.environ.get('DB_HOST', 'localhost')
-
     port = os.environ.get('DB_PORT', '5432')
-
     name = os.environ.get('DB_NAME', 'heartfulness')
 
     encoded_password = quote_plus(password)
@@ -137,6 +123,10 @@ def create_app():
         static_folder='static'
     )
 
+    # --------------------------------------------------
+    # BASIC CONFIGURATION
+    # --------------------------------------------------
+
     app.config['SECRET_KEY'] = os.environ.get(
         'SECRET_KEY',
         'heartfulness-ngo-secret-key-2024'
@@ -146,15 +136,29 @@ def create_app():
 
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
+    # --------------------------------------------------
+    # INSTANCE FOLDER
+    # Vercel filesystem is read-only except /tmp
+    # --------------------------------------------------
+
+    if os.environ.get('VERCEL'):
+
+        instance_folder = '/tmp/instance'
+
+    else:
+
+        instance_folder = os.path.join(
+            os.path.dirname(os.path.dirname(__file__)),
+            'instance'
+        )
+
     app.config['UPLOAD_FOLDER'] = os.path.join(
-        os.path.dirname(os.path.dirname(__file__)),
-        'instance',
+        instance_folder,
         'uploads'
     )
 
     app.config['BACKUP_FOLDER'] = os.path.join(
-        os.path.dirname(os.path.dirname(__file__)),
-        'instance',
+        instance_folder,
         'backups'
     )
 
@@ -168,6 +172,10 @@ def create_app():
         exist_ok=True
     )
 
+    # --------------------------------------------------
+    # INITIALIZE EXTENSIONS
+    # --------------------------------------------------
+
     db.init_app(app)
 
     login_manager.init_app(app)
@@ -180,12 +188,20 @@ def create_app():
 
     login_manager.login_message_category = 'warning'
 
+    # --------------------------------------------------
+    # USER LOADER
+    # --------------------------------------------------
+
     from app.models import User
 
     @login_manager.user_loader
     def load_user(user_id):
 
         return User.query.get(int(user_id))
+
+    # --------------------------------------------------
+    # BLUEPRINT IMPORTS
+    # --------------------------------------------------
 
     from app.routes.auth import auth_bp
     from app.routes.dashboard import dashboard_bp
@@ -199,6 +215,10 @@ def create_app():
     from app.routes.backup import backup_bp
     from app.routes.csv_import import csv_import_bp
 
+    # --------------------------------------------------
+    # REGISTER BLUEPRINTS
+    # --------------------------------------------------
+
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(members_bp)
@@ -211,27 +231,47 @@ def create_app():
     app.register_blueprint(backup_bp)
     app.register_blueprint(csv_import_bp)
 
-    with app.app_context():
+    # --------------------------------------------------
+    # DATABASE INITIALIZATION
+    # --------------------------------------------------
 
-        try:
+    # On Vercel, wait until DATABASE_URL is configured.
+    # Do not try connecting to localhost from Vercel.
 
-            # Create tables
-            db.create_all()
+    database_url = os.environ.get('DATABASE_URL')
 
-            # Run migrations
-            _migrate_user_columns()
+    if not os.environ.get('VERCEL') or database_url:
 
-            _migrate_member_columns()
+        with app.app_context():
 
-            # Run again safely
-            db.create_all()
+            try:
 
-            from app.utils.seed import seed_data
+                # Create database tables
+                db.create_all()
 
-            seed_data()
+                # Run migrations
+                _migrate_user_columns()
+                _migrate_member_columns()
 
-        except Exception as e:
+                # Ensure tables exist
+                db.create_all()
 
-            print(f'Database initialization error: {e}')
+                # Seed initial data
+                from app.utils.seed import seed_data
+
+                seed_data()
+
+                print('Database initialization completed.')
+
+            except Exception as e:
+
+                print(f'Database initialization error: {e}')
+
+    else:
+
+        print(
+            'Vercel detected: DATABASE_URL not configured. '
+            'Database initialization skipped.'
+        )
 
     return app
