@@ -86,26 +86,24 @@ def _migrate_user_columns():
                     print(f'User migration error: {e}')
 
 
+
 def get_database_uri():
 
     database_url = os.environ.get('DATABASE_URL')
 
     if database_url:
-
         database_url = database_url.strip()
 
         if database_url.startswith("postgres://"):
             database_url = database_url.replace(
-                "postgres://", "postgresql+psycopg2://", 1
+                "postgres://", "postgresql+psycopg://", 1
             )
+
         elif database_url.startswith("postgresql://"):
             database_url = database_url.replace(
-                "postgresql://", "postgresql+psycopg2://", 1
+                "postgresql://", "postgresql+psycopg://", 1
             )
-        elif database_url.startswith("postgresql+psycopg://"):
-            database_url = database_url.replace(
-                "postgresql+psycopg://", "postgresql+psycopg2://", 1
-            )
+
         return database_url
 
     user = os.environ.get('DB_USER', 'postgres')
@@ -117,7 +115,7 @@ def get_database_uri():
     encoded_password = quote_plus(password)
 
     return (
-        f'postgresql://{user}:{encoded_password}@{host}:{port}/{name}'
+        f'postgresql+psycopg://{user}:{encoded_password}@{host}:{port}/{name}'
     )
 
 
