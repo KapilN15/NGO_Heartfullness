@@ -94,13 +94,18 @@ def get_database_uri():
 
         database_url = database_url.strip()
 
-        if database_url.startswith('postgres://'):
+        if database_url.startswith("postgres://"):
             database_url = database_url.replace(
-                'postgres://',
-                'postgresql://',
-                1
+                "postgres://", "postgresql+psycopg2://", 1
             )
-
+        elif database_url.startswith("postgresql://"):
+            database_url = database_url.replace(
+                "postgresql://", "postgresql+psycopg2://", 1
+            )
+        elif database_url.startswith("postgresql+psycopg://"):
+            database_url = database_url.replace(
+                "postgresql+psycopg://", "postgresql+psycopg2://", 1
+            )
         return database_url
 
     user = os.environ.get('DB_USER', 'postgres')
