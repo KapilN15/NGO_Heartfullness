@@ -92,6 +92,8 @@ def get_database_uri():
 
     if database_url:
 
+        database_url = database_url.strip()
+
         if database_url.startswith('postgres://'):
             database_url = database_url.replace(
                 'postgres://',
@@ -101,7 +103,6 @@ def get_database_uri():
 
         return database_url
 
-    # Local PostgreSQL configuration
     user = os.environ.get('DB_USER', 'postgres')
     password = os.environ.get('DB_PASSWORD', '')
     host = os.environ.get('DB_HOST', 'localhost')
